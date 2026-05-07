@@ -17,12 +17,27 @@ typedef struct list_t
     index_t head;
     index_t free;
     index_t tail;
-    int     capasity;
+    int     capacity;
 } list_t;
 
-isError_t setCanary (list_t* list);
-isError_t listInit (list_t* list);
-isError_t listInsert (list_t* list, index_t index, data_t value);
-isError_t listDestroy (list_t* list)
+void fillList (list_t* list, index_t number_elems);
+isError_t setCanary   (list_t* list);
+isError_t listInit    (list_t* list);
 
+isError_t listInsert  (list_t* list,
+                       index_t index,
+                       data_t value);
+void standardInsert (list_t* list, index_t index, data_t value);
+void insertNearToFreeElement (list_t* list, index_t index, data_t value);
+void insertAfterLastElement (list_t* list, index_t index, data_t value);
+
+isError_t listDestroy (list_t* list);
+isError_t resizeList  (list_t* list);
+index_t listHead (list_t* list);
+index_t listTail (list_t* list);
+
+isError_t listDelete (list_t* list, index_t index);
+void standardDelete (list_t* list, index_t index);
+void deleteFirstElement (list_t* list, index_t index);
+void deleteLastElement (list_t* list, index_t index);
 #endif // LIST_FUNCS_H

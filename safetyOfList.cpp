@@ -1,3 +1,4 @@
+#include "creatLogFile.h"
 #include "errors.h"
 #include "listFuncs.h"
 #include "safetyOfList.h"
@@ -6,14 +7,18 @@
 #include <stdio.h>
 #include <stdlib.h>
 
-#define NUMBER_ERRORS 4
+#define NUMBER_ERRORS 6
 #define VALUE_CANARY_DATA 6664
 #define VALUE_CANARY_NEXT 4095
 #define VALUE_CANARY_PREV 16383
 storageListErrors errors[NUMBER_ERRORS] = { {HAVE_N0_ERRORS,             code_HAVE_N0_ERRORS,             "you have no any error!!!!",      true },
                                             {ERR_FAIL_INIT,              code_ERR_FAIL_INIT,              "failed to initialisate list",    false},
                                             {ERR_FAIL_CREAT_CANARY,      code_ERR_FAIL_CREAT_CANARY,      "failed to creat canary in list", false},
-                                            {ERR_INV_VALUE_FREE,         code_ERR_INV_VALUE_FREE,         "invalid value of free",          false} };
+                                            {ERR_INV_VALUE_FREE,         code_ERR_INV_VALUE_FREE,         "invalid value of free",          false},
+                                            {ERR_DEL_FIRST_ELEM,         code_ERR_DEL_FIRST_ELEM,         "you can't delete 0 element!",    false},
+                                            {ERR_FAIL_CLEAR_LOG_FILE,    code_ERR_FAIL_CLEAR_LOG_FILE,    "failed to clear html log file",  false} };
+
+int count_log_files = 0;
 
 void setError (error_t error)
 {
@@ -43,85 +48,40 @@ void printErrors()
     return;
 }
 
-void listDump (list_t* list, func_data* f_data, int global_code_error)
+void listDump (list_t* list, func_data* f_data, int global_code_error, int count_log_files)
 {
-    FILE* text_log_file = fopen("textLogFile.txt", "a");
-
+    FILE* log_file_html = fopen("logList.html", "a");
     #ifndef NDEBUG
-    assert(text_log_file && f_data);
+    assert(log_file_html && f_data);
     #endif
 
-    fprintf(text_log_file, "-----------------------------------listDump------------------------\n\n");
-    fprintf(text_log_file, "listDump was called from %s %s:%d\n", f_data->func_name, f_data->file_name, f_data->line);
-    if (global_code_error)
-    {
-        fprintf(text_log_file, "error code:\t%d\n", global_code_error);
-        fprintf(text_log_file, "ERRORS:\n");
-        for (index_t index = 0; index < NUMBER_ERRORS; index++)
-        {
-            if (errors[index].isError)
-            {
-                fprintf(text_log_file, "error%d: %s\n", index, errors[index].decsription);
-            }
-        }
-    }
+    FILE* log_file = creatLogFile(list, count_log_files);
+    creatDotFile(log_file, list, count_log_files);
+
+    printStartDump(log_file_html, f_data, count_log_files);
+    printErrorsInLog(log_file_html, global_code_error);
+
     if (list == nullptr)
     {
-        fprintf(text_log_file, "list [%p]\n", list);
-        fprintf(text_log_file, "FATAL ERROR\n\n");
+        fprintf(log_file_html, "list [%p]\n", list);
+        fprintf(log_file_html, "FATAL ERROR\n\n");
 
         return;
     }
     if (list->data != nullptr && list->next != nullptr && list->prev != nullptr)
     {
-        if (list->capasity > 0)
+        if (list->capacity > 0)
         {
-            fprintf(text_log_file, "data [%p]:\n", &list->data);
-            fprintf(text_log_file, "canary in data = %lf (should be %d)\n", list->data[0], VALUE_CANARY_DATA);
-            fprintf(text_log_file,"{\n");
-            for (index_t index = 0; index < list->capasity; index++)
-            {
-                fprintf(text_log_file, "\t[%d] = %lf", index, list->data[index]);
-                if (list->prev[index] == -1)
-                {
-                    fprintf(text_log_file, "<------- FREE");
-                }
-                fprintf(text_log_file, "\n");
-            }
-            fprintf(text_log_file,"}\n");
-            fprintf(text_log_file, "next [%p]:\n", &list->next);
-            fprintf(text_log_file, "canary in next = %d (should be %d)\n", list->next[0], VALUE_CANARY_NEXT);
-            fprintf(text_log_file, "{\n");
-            for (index_t index = 0; index < list->capasity; index++)
-            {
-                fprintf(text_log_file, "\t[%d] = %d", index, list->next[index]);
-                if (list->prev[index] == -1)
-                {
-                    fprintf(text_log_file, "<------- NEXT FREE");
-                }
-                if (list->next[index] == 0)
-                {
-                    fprintf(text_log_file, "<------- END OF LIST");
-                }
-                fprintf(text_log_file, "\n");
-            }
-            fprintf(text_log_file, "}\n");
-            fprintf(text_log_file, "prev [%p]:\n", &list->prev);
-            fprintf(text_log_file, "canary in prev = %d (should be %d)\n", list->prev[0], VALUE_CANARY_PREV);
-            fprintf(text_log_file,"{\n");
-            for (index_t index = 0; index < list->capasity; index++)
-            {
-                fprintf(text_log_file, "\t[%d] = %d", index, list->prev[index]);
-                if (index == list->tail)
-                {
-                    fprintf(text_log_file, "<------- TAIL");
-                }
-                fprintf(text_log_file, "\n");
-            }
-            fprintf(text_log_file,"}\n");
+            printMainInfoList(log_file_html, list);
         }
     }
-    fprintf(text_log_file, "-----------------------------------END-listDump------------------------\n\n");
+    fprintf(log_file_html, "IMAGE\n");
+    fprintf(log_file_html, "<img src=\"./images/logFile_%d.png\" width=\"%d\" alt=\"DUMP %d\"/>\n\n", count_log_files, 2000, count_log_files);
+
+    fprintf(log_file_html, "-----------------------------------END-listDump------------------------\n\n");
+    fprintf(log_file_html, "</pre>\n");
+
+    fclose(log_file_html);
 
     return;
 }
@@ -136,7 +96,7 @@ void printList (list_t* list)
 
     fprintf(output_file, "-----------------------------------printList------------------------\n\n");
     fprintf(output_file, "data: ");
-    for (index_t index = 0; index < list->capasity; index++)
+    for (index_t index = 0; index < list->capacity; index++)
     {
         fprintf(output_file, "[%d] %lf ", index, list->data[index]);
         if (index % 10 == 0 && index != 0) fprintf(output_file, "\n\t");
@@ -144,92 +104,19 @@ void printList (list_t* list)
     printf("\n\n");
 
     fprintf(output_file, "next: ");
-    for (index_t index = 0; index < list->capasity; index++)
+    for (index_t index = 0; index < list->capacity; index++)
     {
         fprintf(output_file, "[%d] %d ", index, list->next[index]);
     }
     printf("\n\n");
 
     fprintf(output_file, "prev: ");
-    for (index_t index = 0; index < list->capasity; index++)
+    for (index_t index = 0; index < list->capacity; index++)
     {
         fprintf(output_file, "[%d] %d ", index, list->prev[index]);
     }
+    fprintf(output_file, "\nHEAD = %d TAIL = %d FREE = %d\n", list->head, list->tail, list->free);
     printf("\n---------------------------------------------End-printList------------------------\n\n");
-
-    return;
-}
-
-void creatLogFile (list_t* list)
-{
-    FILE* log_file = fopen("logFile.txt", "w");
-
-    #ifndef NDEBUG
-    assert(list && log_file);
-    #endif
-
-    fprintf(log_file, "digraph list {\n");
-    fprintf(log_file, "\trankdir = LR;");
-    fprintf(log_file, "\tsplines = true;\n");
-    fprintf(log_file, "\tnodesep = 0.25; ranksep = 0.6;\n");
-    fprintf(log_file, "\tnode [shape = Mrecord];\n");
-
-    for (index_t index = 0; index < list->capasity - 1; index++)
-    {
-        if (list->prev[index] == -1)
-        {
-            fprintf(log_file,
-                    "node%d [shape=Mrecord; style = filled; fillcolor = \"%s\"; color = \"%s\"; label = \"{ { EMPTY | index = %d } | { data = %.0lf | next = %d | prev = %d } }\"]\n",
-                    index, "#e49217d0", "#5b919d78", index, list->data[index], list->next[index], list->prev[index]);
-        }
-        else if (list->prev[index] != VALUE_CANARY_PREV && list->prev[index] != -1)
-        {
-            if (list->next[index] == 0)
-            {
-                fprintf(log_file,
-                    "node%d [shape=Mrecord; style = filled; fillcolor = \"%s\"; color = \"%s\"; label = \"{ { TAIL | tail = %d | index = %d } | { data = %.0lf | next = %d | prev = %d } }\"]\n",
-                    index, "#e41717d0", "#233294d0", list->tail, index, list->data[index], list->next[index], list->prev[index]);
-                continue;
-            }
-            fprintf(log_file,
-                    "node%d [shape=Mrecord; style = filled; fillcolor = \"%s\"; color = \"%s\"; label = \"{ { USED | index = %d } | { data = %.0lf | next = %d | prev = %d } }\"]\n",
-                    index, "#77e417d0", "#942323d0", index, list->data[index], list->next[index], list->prev[index]);
-        }
-        else
-        {
-            fprintf(log_file,
-                    "node%d [shape=Mrecord; style = filled; fillcolor = \"%s\"; color = \"%s\"; label = \"{ { CANARY | index = %d } | { canary_data = %.0lf | canary_next = %d | canary_prev = %d } }\"]\n",
-                    index, "#aeaeaef4", "#892394d0", index, list->data[0], list->next[0], list->prev[0]);
-        }
-    }
-    fprintf(log_file, "FREE [shape = triangle; style = filled; fillcolor = \"%s\"; color = \"%s\"]\n", "#b40eacf4", "#16c627d0");
-    fprintf(log_file, "HEAD [shape = triangle; style = filled; fillcolor = \"%s\"; color = \"%s\"]\n", "#3baca8f4", "#e0950ad0");
-    for (index_t index = 0; index < list->capasity - 1; index++) // для ровной горизонтальной распечатки
-    {
-        fprintf(log_file, "node%d->node%d[color = \"transparent\"];\n", index, index + 1);
-    }
-    for (index_t index = 1; index != 0; index = list->next[index])
-    {
-        if (list->next[index] != 0)
-        {
-            fprintf(log_file, "node%d->node%d[label = \"next\", color = \"green\"];\n",             index, list->next[index]);
-            fprintf(log_file, "node%d->node%d[label = \"prev\", style=dotted, color = \"red\"];\n", list->next[index], index);
-        }
-    }
-    for (index_t index = list->free; index != 0; index = list->next[index])
-    {
-        if (list->next[index] != 0)
-        {
-            fprintf(log_file, "node%d->node%d[label = \"free\", color = \"lightgray\"];\n", index, list->next[index]);
-        }
-    }
-    fprintf(log_file, "FREE->node%d[color = \"black\"];\n", list->free);
-    fprintf(log_file, "HEAD->node%d[color = \"black\"];\n", list->head);
-    fprintf(log_file, "}\n"); // end of graph
-
-    #ifndef NDEBUG
-    assert(list);
-    #endif
 
     return;
 }
@@ -238,13 +125,15 @@ isError_t listVerify (list_t* list, const char* file_name, const char* func_name
 {
     int global_code_error = 0;
     func_data f_data = {file_name, func_name, line};
-
+    count_log_files++;
+    listDump(list, &f_data, global_code_error, count_log_files);
     if (list == nullptr)
     {
+        count_log_files++;
         errors[HAVE_N0_ERRORS].isError = false;
         errors[ERR_FAIL_INIT].isError = true;
-        global_code_error |= ERR_FAIL_INIT;
-        listDump(list, &f_data, global_code_error);
+        global_code_error |= code_ERR_FAIL_INIT;
+        listDump(list, &f_data, global_code_error, count_log_files);
         return HAVE_ERROR;
     }
     if (list->data[0] != VALUE_CANARY_DATA)
@@ -271,12 +160,106 @@ isError_t listVerify (list_t* list, const char* file_name, const char* func_name
         errors[ERR_INV_VALUE_FREE].isError = true;
         global_code_error |= ERR_INV_VALUE_FREE;
     }
-
     if (errors[HAVE_N0_ERRORS].isError == false)
     {
-        listDump(list, &f_data, global_code_error);
+        count_log_files++;
+        listDump(list, &f_data, global_code_error, count_log_files);
         return HAVE_ERROR;
     }
 
+
     return NO_ERRORS;
+}
+
+void printMainInfoList (FILE* log_file_html, list_t* list)
+{
+    fprintf(log_file_html, "data [%p]:\n", &list->data);
+    fprintf(log_file_html, "canary in data = %lf (should be %d)\n", list->data[0], VALUE_CANARY_DATA);
+    fprintf(log_file_html,"{\n");
+    for (index_t index = 0; index < list->capacity; index++)
+    {
+        fprintf(log_file_html, "\t[%d] = %lf", index, list->data[index]);
+        if (list->prev[index] == -1)
+        {
+            fprintf(log_file_html, "<------- FREE");
+        }
+        fprintf(log_file_html, "\n");
+    }
+    fprintf(log_file_html,"}\n");
+    fprintf(log_file_html, "next [%p]:\n", &list->next);
+    fprintf(log_file_html, "canary in next = %d (should be %d)\n", list->next[0], VALUE_CANARY_NEXT);
+    fprintf(log_file_html, "{\n");
+    for (index_t index = 0; index < list->capacity; index++)
+    {
+        fprintf(log_file_html, "\t[%d] = %d", index, list->next[index]);
+        if (list->prev[index] == -1)
+        {
+            fprintf(log_file_html, "<------- NEXT FREE");
+        }
+        if (list->next[index] == 0)
+        {
+            fprintf(log_file_html, "<------- END OF LIST");
+        }
+        fprintf(log_file_html, "\n");
+    }
+    fprintf(log_file_html, "}\n");
+    fprintf(log_file_html, "prev [%p]:\n", &list->prev);
+    fprintf(log_file_html, "canary in prev = %d (should be %d)\n", list->prev[0], VALUE_CANARY_PREV);
+    fprintf(log_file_html,"{\n");
+    for (index_t index = 0; index < list->capacity; index++)
+    {
+        fprintf(log_file_html, "\t[%d] = %d", index, list->prev[index]);
+        if (index == list->tail)
+        {
+            fprintf(log_file_html, "<------- TAIL");
+        }
+        fprintf(log_file_html, "\n");
+    }
+    fprintf(log_file_html,"}\n");
+
+    return;
+}
+
+void printErrorsInLog (FILE* log_file_html, int global_code_error)
+{
+    #ifndef NDEBUG
+    assert(log_file_html);
+    #endif
+
+    if (global_code_error)
+    {
+        fprintf(log_file_html, "error code:\t%d\n", global_code_error);
+        fprintf(log_file_html, "ERRORS:\n");
+        for (index_t index = 0; index < NUMBER_ERRORS; index++)
+        {
+            if (errors[index].isError)
+            {
+                fprintf(log_file_html, "error%d: %s\n", index, errors[index].decsription);
+            }
+        }
+    }
+
+    #ifndef NDEBUG
+    assert(log_file_html);
+    #endif
+
+    return;
+}
+
+void printStartDump (FILE* log_file_html, func_data* f_data, int count_log_files)
+{
+    #ifndef NDEBUG
+    assert(log_file_html && f_data);
+    #endif
+
+    fprintf(log_file_html, "<h3 align=\"center\"> ListDump called from %s:%d from func %s</h3>\n", f_data->file_name, f_data->line, f_data->func_name);
+    fprintf(log_file_html, "<pre>\n");
+    fprintf(log_file_html, "DUMP NUMBER %d\n", count_log_files);
+    fprintf(log_file_html, "-----------------------------------listDump------------------------\n\n");
+
+    #ifndef NDEBUG
+    assert(log_file_html && f_data);
+    #endif
+
+    return;
 }
